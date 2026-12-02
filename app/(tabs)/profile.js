@@ -1,7 +1,8 @@
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, Platform } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, Platform, Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useState, useEffect } from 'react';
-import { useRouter } from 'expo-router';
+import { useState, useEffect, useCallback } from 'react';
+import { useRouter, useFocusEffect } from 'expo-router';
+import { paywallEnabled, isPro, restorePurchases } from '../../lib/purchases';
 import { getProfile, updateProfile } from '../../lib/userProfile';
 import { deleteMyData } from '../../lib/auth';
 
@@ -13,6 +14,30 @@ export default function ProfileScreen() {
   const [name, setName] = useState('');
   const [saved, setSaved] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [pro, setPro] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!paywallEnabled) return;
+      let active = true;
+      isPro().then((p) => { if (active) setPro(p); });
+      return () => { active = false; };
+    }, [])
+  );
+
+  const handleRestore = async () => {
+    setRestoring(true);
+    try {
+      const ok = await restorePurchases();
+      setPro(ok);
+      Alert.alert(ok ? 'Restored' : 'Nothing to restore', ok ? 'Your Pro subscription is active.' : 'No active Pro subscription was found for this Apple ID.');
+    } catch (e) {
+      Alert.alert('Restore failed', e?.message || 'Please try again.');
+    } finally {
+      setRestoring(false);
+    }
+  };
 
   useEffect(() => {
     getProfile().then((profile) => {
@@ -80,6 +105,27 @@ export default function ProfileScreen() {
         </View>
       </View>
 
+      {paywallEnabled && (
+        <View style={styles.proCard}>
+          <Text style={styles.proTitle}>{pro ? '⭐ PocketCoach Pro · Active' : 'PocketCoach Free'}</Text>
+          <Text style={styles.proSub}>{pro ? 'Unlimited AI workouts.' : '3 AI workouts a week. Go Pro for unlimited.'}</Text>
+          {pro ? (
+            <TouchableOpacity onPress={() => Linking.openURL('https://apps.apple.com/account/subscriptions')}>
+              <Text style={styles.proLink}>Manage subscription</Text>
+            </TouchableOpacity>
+          ) : (
+            <>
+              <TouchableOpacity style={styles.saveBtn} onPress={() => router.push('/paywall')}>
+                <Text style={styles.saveBtnText}>⭐ Go Pro</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={handleRestore} disabled={restoring}>
+                <Text style={styles.proLink}>{restoring ? 'Restoring...' : 'Restore Purchases'}</Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
+      )}
+
       <Text style={styles.sectionLabel}>Fitness Level</Text>
       <View style={styles.optionRow}>
         {['Beginner', 'Intermediate', 'Advanced'].map((level) => (
@@ -135,6 +181,10 @@ const styles = StyleSheet.create({
   avatarText: { fontSize: 24, fontWeight: '700', color: '#000' },
   name: { fontSize: 20, fontWeight: '700', color: '#fff' },
   sub: { fontSize: 14, color: '#aaa' },
+  proCard: { backgroundColor: '#1a1a1a', borderRadius: 16, padding: 18, borderWidth: 1, borderColor: '#00C896', marginBottom: 28, gap: 6 },
+  proTitle: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  proSub: { color: '#aaa', fontSize: 14, marginBottom: 4 },
+  proLink: { color: '#00C896', fontSize: 14, fontWeight: '600', textAlign: 'center', paddingTop: 12 },
   sectionLabel: { fontSize: 13, color: '#666', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 12, marginTop: 8 },
   optionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 24 },
   optionBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, borderWidth: 1, borderColor: '#333', backgroundColor: '#1a1a1a' },
