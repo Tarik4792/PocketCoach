@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { getAccessToken } from '../../lib/auth';
 import { apiUrl } from '../../lib/api';
 import { getProfile } from '../../lib/userProfile';
+import { ExerciseClip } from '../../components/ExerciseClip';
 
 const SET_OPTIONS = ['Auto', '1', '2', '3', '4'];
 const FOCUS_AREAS = ['Full Body', 'Lower Back', 'Upper Back', 'Core', 'Legs', 'Glutes', 'Shoulders', 'Chest', 'Arms'];
@@ -298,6 +299,7 @@ export default function WorkoutScreen() {
             {setsOf(currentEx) > 1 ? `Set ${currentSet} of ${setsOf(currentEx)} · ` : ''}{currentEx.duration || currentEx.reps}
           </Text>
         )}
+        {!isResting && <ExerciseClip name={currentEx.name} style={styles.timerClip} />}
 
         {repPhase ? (
           <View style={{ alignItems: 'center' }}>
@@ -426,6 +428,7 @@ export default function WorkoutScreen() {
 
               {expandedExercise === ex.name && (
                 <View style={styles.detailBox}>
+                  <ExerciseClip name={ex.name} style={styles.detailClip} />
                   {loadingDetail === ex.name ? (
                     <View style={styles.loadingBox}><ActivityIndicator size="small" color="#00C896" /></View>
                   ) : (
@@ -517,6 +520,8 @@ const styles = StyleSheet.create({
   instructionsTitle: { fontSize: 15, fontWeight: '600', color: '#fff', marginBottom: 10 },
   instructionStep: { fontSize: 13, color: '#aaa', marginBottom: 8, lineHeight: 20 },
   noData: { color: '#555', fontSize: 13, fontStyle: 'italic' },
+  detailClip: { marginBottom: 14 },
+  timerClip: { width: '70%', marginBottom: 20 },
   tipBox: { backgroundColor: '#1a2e1a', borderRadius: 14, padding: 16, marginBottom: 16, marginTop: 8, borderWidth: 1, borderColor: '#00C896' },
   tipText: { color: '#00C896', fontSize: 14, lineHeight: 20 },
   disclaimer: { color: '#666', fontSize: 12, lineHeight: 18, textAlign: 'center', marginBottom: 16 },
