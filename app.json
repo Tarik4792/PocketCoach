@@ -7,7 +7,6 @@
     "icon": "./assets/icon.png",
     "scheme": "pocketcoach",
     "userInterfaceStyle": "light",
-    "newArchEnabled": false,
     "ios": {
       "bundleIdentifier": "com.tarik4792.pocketcoach",
       "buildNumber": "1",
@@ -25,12 +24,14 @@
       }
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "output": "single"
     },
     "plugins": [
       "expo-router",
       "expo-status-bar",
-      "expo-video"
+      "expo-video",
+      "expo-font"
     ],
     "extra": {
       "router": {},
