@@ -1,4 +1,5 @@
 import { requireUser } from './_rateLimit.js';
+import { quotaApplies, checkQuota, recordGeneration, FREE_LIMIT } from './_quota.js';
 
 const LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
 const GOALS = ['Lose Weight', 'Build Strength', 'Stay Active'];
@@ -31,7 +32,7 @@ const THEMES = [
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-PocketCoach-Paywall');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -39,6 +40,20 @@ export default async function handler(req, res) {
   // Require a valid Supabase session and enforce a per-user rate limit
   const user = await requireUser(req, res, 'generate-workout', 10, 60);
   if (!user) return;
+
+  // Free tier: limited AI workouts per week unless the user has Pro
+  const useQuota = quotaApplies(req);
+  let quota = null;
+  if (useQuota) {
+    quota = await checkQuota(req, user);
+    if (!quota.allowed) {
+      return res.status(402).json({
+        error: `You've used your ${FREE_LIMIT} free workouts this week.`,
+        code: 'limit_reached',
+        limit: FREE_LIMIT,
+      });
+    }
+  }
 
   const body = req.body || {};
 
@@ -150,6 +165,11 @@ Respond with ONLY a JSON object in this exact format, no markdown:
     }, 0);
     while (workout.exercises.length > 3 && planSecs(workout.exercises) > minutes * 60 * 1.1) {
       workout.exercises.pop();
+    }
+
+    if (useQuota) {
+      await recordGeneration(req);
+      res.setHeader('X-Free-Remaining', quota.pro ? 'unlimited' : String(Math.max(0, FREE_LIMIT - quota.used - 1)));
     }
 
     res.status(200).json(workout);

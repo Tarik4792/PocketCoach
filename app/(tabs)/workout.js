@@ -6,6 +6,7 @@ import { getAccessToken } from '../../lib/auth';
 import { apiUrl } from '../../lib/api';
 import { getProfile } from '../../lib/userProfile';
 import { ExerciseClip } from '../../components/ExerciseClip';
+import { paywallEnabled, isPro, FREE_WORKOUTS_PER_WEEK } from '../../lib/purchases';
 
 const SET_OPTIONS = ['Auto', '1', '2', '3', '4'];
 const FOCUS_AREAS = ['Full Body', 'Lower Back', 'Upper Back', 'Core', 'Legs', 'Glutes', 'Shoulders', 'Chest', 'Arms'];
@@ -22,6 +23,23 @@ export default function WorkoutScreen() {
   const [saving, setSaving] = useState(false);
   const [focus, setFocus] = useState('Full Body');
   const [setsChoice, setSetsChoice] = useState('Auto');
+  const [limitReached, setLimitReached] = useState(false);
+  const [freeRemaining, setFreeRemaining] = useState(null);
+  const [pro, setPro] = useState(false);
+
+  // Refresh Pro status whenever the screen comes into view (e.g. back from the paywall)
+  useFocusEffect(
+    useCallback(() => {
+      if (!paywallEnabled) return;
+      let active = true;
+      isPro().then((p) => {
+        if (!active) return;
+        setPro(p);
+        if (p) setLimitReached(false);
+      });
+      return () => { active = false; };
+    }, [])
+  );
 
   // Timer state
   const [timerActive, setTimerActive] = useState(false);
@@ -208,11 +226,25 @@ export default function WorkoutScreen() {
       usedRef.current = used;
       const response = await fetch(apiUrl('/api/generate-workout'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + token,
+          'X-PocketCoach-Paywall': paywallEnabled ? '1' : '0',
+        },
         body: JSON.stringify({ ...used, previousWorkout }),
       });
       const data = await response.json();
+      if (response.status === 402 && data.code === 'limit_reached') {
+        setWorkout(null);
+        setLimitReached(true);
+        setFreeRemaining(0);
+        router.push('/paywall');
+        return;
+      }
       if (!response.ok || data.error) throw new Error(data.error || 'Request failed');
+      const remaining = response.headers.get('X-Free-Remaining');
+      if (remaining !== null) setFreeRemaining(remaining === 'unlimited' ? null : parseInt(remaining, 10));
+      setLimitReached(false);
       setWorkout(data);
     } catch (err) {
       setWorkout(null);
@@ -382,7 +414,25 @@ export default function WorkoutScreen() {
       </ScrollView>
       <Text style={styles.painNote}>Auto picks sets to fit your time. Your choice applies the next time you generate.</Text>
 
-      {!workout && !loading && (
+      {limitReached && !pro && !loading && (
+        <View style={styles.limitBox}>
+          <Text style={styles.limitTitle}>You've used your {FREE_WORKOUTS_PER_WEEK} free workouts this week</Text>
+          <Text style={styles.limitText}>Go Pro for unlimited AI workouts, or come back when your free workouts refresh.</Text>
+          <TouchableOpacity style={styles.generateBtn} onPress={() => router.push('/paywall')}>
+            <Text style={styles.generateText}>⭐ Go Pro</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {paywallEnabled && !pro && !limitReached && freeRemaining !== null && !loading && (
+        <TouchableOpacity onPress={() => router.push('/paywall')}>
+          <Text style={styles.freeNote}>
+            {freeRemaining} free workout{freeRemaining === 1 ? '' : 's'} left this week · <Text style={styles.freeNoteLink}>Go Pro</Text>
+          </Text>
+        </TouchableOpacity>
+      )}
+
+      {!workout && !loading && !(limitReached && !pro) && (
         <TouchableOpacity style={styles.generateBtn} onPress={generateWorkout}>
           <Text style={styles.generateText}>⚡ Generate My Workout</Text>
         </TouchableOpacity>
@@ -489,6 +539,11 @@ const styles = StyleSheet.create({
   chipText: { color: '#aaa', fontSize: 14, fontWeight: '600' },
   chipTextActive: { color: '#000' },
   painNote: { color: '#888', fontSize: 12, lineHeight: 18, marginBottom: 24 },
+  limitBox: { backgroundColor: '#1a1a1a', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: '#00C896', marginBottom: 16, gap: 10 },
+  limitTitle: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  limitText: { color: '#aaa', fontSize: 14, lineHeight: 20, marginBottom: 6 },
+  freeNote: { color: '#888', fontSize: 13, textAlign: 'center', marginBottom: 16 },
+  freeNoteLink: { color: '#00C896', fontWeight: '600' },
   content: { padding: 24, paddingTop: 40 },
   heading: { fontSize: 26, fontWeight: '700', color: '#fff', marginBottom: 4 },
   theme: { fontSize: 13, color: '#00C896', marginBottom: 4, textTransform: 'capitalize' },
