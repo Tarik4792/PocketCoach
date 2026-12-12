@@ -23,6 +23,46 @@ const EQUIPMENT_RULES = {
   'Full Gym': 'Full gym available. Use barbells, dumbbells, cables and machines, with standard names such as "Barbell Squat", "Cable Row", "Lat Pulldown", "Leg Press".',
 };
 
+// Exercises we have 3D demo clips for. The live list is clips.json in Supabase
+// (same file the app reads); this copy is only used if that file can't load.
+const CLIP_LIST_URL =
+  'https://dyrmiodwoobwicynsoih.supabase.co/storage/v1/object/public/exercise-videos/clips.json';
+const ALL_EQUIPMENT = ['None', 'Dumbbells', 'Resistance Bands', 'Full Gym'];
+const FALLBACK_CLIP_MOVES = [
+  { name: 'Push-Up', equipment: ALL_EQUIPMENT },
+  { name: 'Bodyweight Squat', equipment: ALL_EQUIPMENT },
+  { name: 'Dumbbell Curl', equipment: ['Dumbbells', 'Full Gym'] },
+  { name: 'Jumping Jacks', equipment: ALL_EQUIPMENT },
+  { name: 'Plank', equipment: ALL_EQUIPMENT },
+  { name: 'Sit-Up', equipment: ALL_EQUIPMENT },
+  { name: 'Bicycle Crunch', equipment: ALL_EQUIPMENT },
+  { name: 'Burpee', equipment: ALL_EQUIPMENT },
+  { name: 'Kettlebell Swing', equipment: ['Full Gym'] },
+];
+
+// Cached per server instance for 10 minutes, so most requests skip the fetch.
+let clipMovesCache = { at: 0, moves: FALLBACK_CLIP_MOVES };
+async function getClipMoves() {
+  if (Date.now() - clipMovesCache.at < 10 * 60 * 1000) return clipMovesCache.moves;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 1500);
+    const r = await fetch(`${CLIP_LIST_URL}?v=${Math.floor(Date.now() / 300000)}`, { signal: ctrl.signal });
+    clearTimeout(timer);
+    const data = r.ok ? await r.json() : null;
+    const moves = (Array.isArray(data?.clips) ? data.clips : [])
+      .filter((c) => typeof c.name === 'string' && c.name.trim())
+      .map((c) => ({
+        name: c.name.trim().slice(0, 40),
+        equipment: Array.isArray(c.equipment) && c.equipment.length ? c.equipment : ALL_EQUIPMENT,
+      }));
+    clipMovesCache = { at: Date.now(), moves: moves.length ? moves : FALLBACK_CLIP_MOVES };
+  } catch {
+    clipMovesCache = { at: Date.now(), moves: clipMovesCache.moves };
+  }
+  return clipMovesCache.moves;
+}
+
 const THEMES = [
   'cardio-focused', 'strength-focused', 'core-focused', 'full-body circuit',
   'upper-body focused', 'lower-body focused', 'HIIT-style', 'mobility and strength',
@@ -78,6 +118,14 @@ export default async function handler(req, res) {
     ? `Do NOT use any of these exercises from the previous workout: ${previousWorkout}. Use different exercises.`
     : '';
 
+  // Nudge the AI toward moves that have demo clips, without overriding level, focus or safety.
+  const clipMoves = (await getClipMoves())
+    .filter((m) => m.equipment.includes(equipment))
+    .map((m) => m.name);
+  const clipInstruction = clipMoves.length && focus !== 'Lower Back'
+    ? `The app has demo videos for these exercises: ${clipMoves.join(', ')}. When one fits the fitness level, focus, equipment and theme, prefer it over a similar move, and write its name exactly as listed. Aim for at least 2 of them per workout when they fit. For Advanced, a listed move is still fine as part of the workout alongside harder variations. Never break the other rules to include one.`
+    : '';
+
   const randomTheme = focus === 'Full Body' ? THEMES[Math.floor(Math.random() * THEMES.length)] : focus.toLowerCase() + ' focused';
 
   const prompt = `Create a ${minutes}-minute ${randomTheme} workout for a busy professional.
@@ -87,6 +135,7 @@ Equipment rule: ${EQUIPMENT_RULES[equipment]}
 ${focusLine}
 ${setsRule}
 ${varietyInstruction}
+${clipInstruction}
 
 Rules:
 - Match difficulty to the fitness level. Beginner means low-impact basics. Advanced means challenging variations.
