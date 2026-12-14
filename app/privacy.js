@@ -12,7 +12,7 @@ export default function PrivacyScreen() {
       </TouchableOpacity>
 
       <Text style={styles.heading}>Privacy Policy</Text>
-      <Text style={styles.updated}>Last updated: November 2026</Text>
+      <Text style={styles.updated}>Last updated: December 2026</Text>
 
       <Text style={styles.sectionTitle}>Overview</Text>
       <Text style={styles.body}>
@@ -26,7 +26,7 @@ export default function PrivacyScreen() {
 
       <Text style={styles.sectionTitle}>Information We Collect</Text>
       <Text style={styles.body}>
-        We collect information you provide during onboarding including your name, fitness level, equipment availability, and fitness goals. We also store your workout history including workout titles, exercises, duration, and completion dates.
+        We collect information you provide during onboarding including your name, fitness level, equipment availability, and fitness goals. We also store your workout history including workout titles, exercises, duration, and completion dates. To apply the free plan limit, we keep a count of the AI workouts generated in the past 7 days, linked to your anonymous ID.
       </Text>
 
       <Text style={styles.sectionTitle}>How We Use Your Information</Text>
@@ -39,12 +39,19 @@ export default function PrivacyScreen() {
         Your name and profile preferences are stored locally on your device. Your workout history is stored in a secure cloud database (Supabase) and is only accessible to your own anonymous account.
       </Text>
 
+      <Text style={styles.sectionTitle}>Subscriptions and Purchases</Text>
+      <Text style={styles.body}>
+        PocketCoach Pro is an auto-renewing subscription sold through Apple. Payments are handled by Apple; we never see your card details or Apple ID. We use RevenueCat to check whether your subscription is active. RevenueCat receives your anonymous ID and your purchase history from Apple (which plan, and purchase, renewal and expiration dates). You can manage or cancel your subscription in your iPhone Settings → your name → Subscriptions.
+      </Text>
+
       <Text style={styles.sectionTitle}>Third-Party Services</Text>
       <Text style={styles.body}>
         PocketCoach uses the following third-party services:{'\n\n'}
         • Anthropic Claude API — for AI workout generation. We send your fitness level, equipment, goal, workout length, and the names of your previous exercises. We do not send your name.{'\n'}
-        • Supabase — for secure cloud data storage{'\n'}
+        • Supabase — for secure cloud data storage and the free workout count{'\n'}
         • ExerciseDB — for exercise details and instructions. We send only the exercise name.{'\n'}
+        • RevenueCat — for managing subscriptions. Receives your anonymous ID and purchase history; never your name.{'\n'}
+        • Apple — for processing payments{'\n'}
         • Vercel — for hosting our servers
       </Text>
 
@@ -55,7 +62,7 @@ export default function PrivacyScreen() {
 
       <Text style={styles.sectionTitle}>Data Deletion</Text>
       <Text style={styles.body}>
-        You can delete all of your data at any time from Profile → Delete my data. This permanently removes your workout history from our servers and your profile from your device, and it signs you out of your anonymous account.
+        You can delete all of your data at any time from Profile → Delete my data. This permanently removes your workout history from our servers and your profile from your device, and it signs you out of your anonymous account. Deleting your data does not cancel a subscription; cancel it in your iPhone Settings.
       </Text>
 
       <Text style={styles.sectionTitle}>Health Disclaimer</Text>
