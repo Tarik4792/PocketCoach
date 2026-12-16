@@ -1,8 +1,9 @@
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Platform } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { getProfile } from '../../lib/userProfile';
 import { supabase } from '../../lib/supabase';
-import { calculateStreak, getStreakMessage } from '../../lib/streaks';
+import { calculateStreak, getStreakMessage, hasWorkoutToday } from '../../lib/streaks';
+import { hasNotificationPermission, refreshStreakNudge } from '../../lib/notifications';
 import { useState, useCallback } from 'react';
 
 const TIME_OPTIONS = [5, 10, 15, 20, 30];
@@ -38,9 +39,22 @@ export default function HomeScreen() {
         const s = calculateStreak(data);
         setStreak(s);
         setStreakMessage(getStreakMessage(s));
+        updateStreakNudge(data, s);
       }
     } catch (e) {
       console.log('Streak fetch failed:', e);
+    }
+  };
+
+  // Keep the 7 PM streak reminder up to date (phone only, and only if allowed)
+  const updateStreakNudge = async (data, s) => {
+    if (Platform.OS === 'web') return;
+    try {
+      if (await hasNotificationPermission()) {
+        await refreshStreakNudge(hasWorkoutToday(data), s);
+      }
+    } catch (e) {
+      console.log('Streak nudge update failed:', e);
     }
   };
 

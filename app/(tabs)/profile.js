@@ -5,6 +5,21 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { paywallEnabled, isPro, restorePurchases } from '../../lib/purchases';
 import { getProfile, updateProfile } from '../../lib/userProfile';
 import { deleteMyData } from '../../lib/auth';
+import {
+  requestNotificationPermission,
+  scheduleWorkoutReminder,
+  cancelWorkoutReminder,
+  cancelStreakNudge,
+} from '../../lib/notifications';
+
+const REMINDER_KEY = 'workoutReminder';
+const REMINDER_OPTIONS = [
+  { label: 'Off', value: null },
+  { label: '7 AM', value: { hour: 7, minute: 0 } },
+  { label: '12 PM', value: { hour: 12, minute: 0 } },
+  { label: '6 PM', value: { hour: 18, minute: 0 } },
+  { label: '8 PM', value: { hour: 20, minute: 0 } },
+];
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -16,6 +31,7 @@ export default function ProfileScreen() {
   const [deleting, setDeleting] = useState(false);
   const [pro, setPro] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const [reminder, setReminder] = useState('Off');
 
   useFocusEffect(
     useCallback(() => {
@@ -46,7 +62,40 @@ export default function ProfileScreen() {
       setGoal(profile.goal);
       setName(profile.name);
     });
+    AsyncStorage.getItem(REMINDER_KEY)
+      .then((v) => { if (v) setReminder(v); })
+      .catch(() => {});
   }, []);
+
+  // Turn the daily workout reminder on, change its time, or turn it off
+  const chooseReminder = async (option) => {
+    try {
+      if (!option.value) {
+        await cancelWorkoutReminder();
+        await AsyncStorage.setItem(REMINDER_KEY, 'Off');
+        setReminder('Off');
+        return;
+      }
+      const allowed = await requestNotificationPermission();
+      if (!allowed) {
+        Alert.alert(
+          'Notifications are off',
+          'To get workout reminders, allow notifications for PocketCoach in Settings.',
+          [
+            { text: 'Not now', style: 'cancel' },
+            { text: 'Open Settings', onPress: () => Linking.openSettings() },
+          ]
+        );
+        return;
+      }
+      await scheduleWorkoutReminder(option.value.hour, option.value.minute);
+      await AsyncStorage.setItem(REMINDER_KEY, option.label);
+      setReminder(option.label);
+    } catch (e) {
+      console.log('Reminder update failed:', e);
+      Alert.alert('Could not set reminder', 'Please try again.');
+    }
+  };
 
   const handleSave = async () => {
     await updateProfile({ fitnessLevel, equipment, goal });
@@ -58,6 +107,10 @@ export default function ProfileScreen() {
     setDeleting(true);
     try {
       await deleteMyData();
+      if (Platform.OS !== 'web') {
+        await cancelWorkoutReminder().catch(() => {});
+        await cancelStreakNudge().catch(() => {});
+      }
       await AsyncStorage.clear();
       router.replace('/onboarding');
     } catch (e) {
@@ -150,6 +203,17 @@ export default function ProfileScreen() {
       <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
         <Text style={styles.saveBtnText}>{saved ? '✅ Saved!' : 'Save Preferences'}</Text>
       </TouchableOpacity>
+
+      {Platform.OS !== 'web' && (
+        <>
+          <Text style={[styles.sectionLabel, { marginTop: 32 }]}>Daily Workout Reminder</Text>
+          <View style={styles.optionRow}>
+            {REMINDER_OPTIONS.map((o) => (
+              <Option key={o.label} label={o.label} selected={reminder === o.label} onPress={() => chooseReminder(o)} />
+            ))}
+          </View>
+        </>
+      )}
 
       <TouchableOpacity style={styles.deleteBtn} onPress={confirmDelete} disabled={deleting}>
         <Text style={styles.deleteBtnText}>{deleting ? 'Deleting...' : 'Delete my data'}</Text>

@@ -31,7 +31,8 @@
       "expo-router",
       "expo-status-bar",
       "expo-video",
-      "expo-font"
+      "expo-font",
+      "expo-notifications"
     ],
     "extra": {
       "router": {},

@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, ActivityIndicator, Platform } from 'react-native';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from '../../lib/supabase';
@@ -7,6 +7,12 @@ import { apiUrl } from '../../lib/api';
 import { getProfile } from '../../lib/userProfile';
 import { ExerciseClip } from '../../components/ExerciseClip';
 import { paywallEnabled, isPro, FREE_WORKOUTS_PER_WEEK } from '../../lib/purchases';
+import { calculateStreak } from '../../lib/streaks';
+import {
+  hasNotificationPermission,
+  requestNotificationPermission,
+  refreshStreakNudge,
+} from '../../lib/notifications';
 
 const SET_OPTIONS = ['Auto', '1', '2', '3', '4'];
 const FOCUS_AREAS = ['Full Body', 'Lower Back', 'Upper Back', 'Core', 'Legs', 'Glutes', 'Shoulders', 'Chest', 'Arms'];
@@ -176,10 +182,26 @@ export default function WorkoutScreen() {
         goal: usedRef.current.goal || goal || 'Stay Active',
       });
       if (insertError) console.log('Failed to save workout:', insertError.message);
+      else afterWorkoutSaved();
     } catch (e) {
       console.log('Failed to save workout:', e);
     } finally {
       setSaving(false);
+    }
+  };
+
+  // After a saved workout: ask for notification permission after the first one,
+  // then move the 7 PM streak nudge to tomorrow (they trained today).
+  const afterWorkoutSaved = async () => {
+    if (Platform.OS === 'web') return;
+    try {
+      const { data } = await supabase.from('workouts').select('created_at');
+      const isFirstWorkout = data?.length === 1;
+      let allowed = await hasNotificationPermission();
+      if (!allowed && isFirstWorkout) allowed = await requestNotificationPermission();
+      if (allowed && data) await refreshStreakNudge(true, calculateStreak(data));
+    } catch (e) {
+      console.log('Notification setup after workout failed:', e);
     }
   };
 
