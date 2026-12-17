@@ -32,6 +32,7 @@ export default function WorkoutScreen() {
   const [limitReached, setLimitReached] = useState(false);
   const [freeRemaining, setFreeRemaining] = useState(null);
   const [pro, setPro] = useState(false);
+  const [slowNetwork, setSlowNetwork] = useState(false);
 
   // Refresh Pro status whenever the screen comes into view (e.g. back from the paywall)
   useFocusEffect(
@@ -228,10 +229,15 @@ export default function WorkoutScreen() {
 
   const generateWorkout = async () => {
     setLoading(true);
+    setSlowNetwork(false);
     setError(null);
     setExerciseDetails({});
     setExpandedExercise(null);
     stopTimer();
+    // Weak signal: show a hint after 10s, give up after 30s instead of hanging
+    const controller = new AbortController();
+    const slowTimer = setTimeout(() => setSlowNetwork(true), 10000);
+    const abortTimer = setTimeout(() => controller.abort(), 30000);
     try {
       const previousWorkout = workout ? workout.exercises.map((e) => e.name).join(', ') : null;
       const token = await getAccessToken();
@@ -254,6 +260,7 @@ export default function WorkoutScreen() {
           'X-PocketCoach-Paywall': paywallEnabled ? '1' : '0',
         },
         body: JSON.stringify({ ...used, previousWorkout }),
+        signal: controller.signal,
       });
       const data = await response.json();
       if (response.status === 402 && data.code === 'limit_reached') {
@@ -270,8 +277,19 @@ export default function WorkoutScreen() {
       setWorkout(data);
     } catch (err) {
       setWorkout(null);
-      setError('Failed to generate workout. Please try again.');
+      const connectionProblem =
+        err?.name === 'AbortError' ||
+        err instanceof TypeError ||
+        /network/i.test(String(err?.message));
+      setError(
+        connectionProblem
+          ? 'Weak or no signal 📶 PocketCoach needs a connection to build a new workout. Move somewhere with better signal and try again.'
+          : 'Failed to generate workout. Please try again.'
+      );
     } finally {
+      clearTimeout(slowTimer);
+      clearTimeout(abortTimer);
+      setSlowNetwork(false);
       setLoading(false);
     }
   };
@@ -473,6 +491,9 @@ export default function WorkoutScreen() {
         <View style={styles.loadingBox}>
           <ActivityIndicator size="large" color="#00C896" />
           <Text style={styles.loadingText}>Building your workout...</Text>
+          {slowNetwork && (
+            <Text style={styles.slowText}>Taking longer than usual. Your signal may be weak.</Text>
+          )}
         </View>
       )}
 
@@ -574,6 +595,7 @@ const styles = StyleSheet.create({
   generateText: { color: '#000', fontWeight: '700', fontSize: 16 },
   loadingBox: { alignItems: 'center', marginTop: 20, gap: 8 },
   loadingText: { color: '#aaa', fontSize: 15 },
+  slowText: { color: '#888', fontSize: 13, textAlign: 'center' },
   errorBox: { alignItems: 'center', marginTop: 40, gap: 16 },
   errorText: { color: '#ff6b6b', fontSize: 15, textAlign: 'center' },
   retryBtn: { backgroundColor: '#1a1a1a', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#333' },

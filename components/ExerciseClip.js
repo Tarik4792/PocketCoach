@@ -169,8 +169,10 @@ function WebClip({ url, style }) {
 }
 
 // iPhone / Android: expo-video.
+// useCaching saves each clip on the phone after it plays once, so it loads
+// instantly next time, even with weak or no signal.
 function NativeClip({ url, style }) {
-  const player = useVideoPlayer(url, (p) => {
+  const player = useVideoPlayer({ uri: url, useCaching: true }, (p) => {
     p.loop = true;
     p.muted = true;
     p.play();
